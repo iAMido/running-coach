@@ -559,8 +559,8 @@ Lets Claude (claude.ai, Claude Duet, Claude Code) read the athlete's data as a c
 - **Protocol (`lib/mcp/protocol.ts`, pure, tested):** hand-rolled MCP over Streamable HTTP, stateless, one JSON response per POST (`initialize`, `ping`, `tools/list`, `tools/call`; notifications get 202; GET/DELETE get 405). No SDK dependency on purpose: the surface is small and the route reads health data.
 - **Tools (`lib/mcp/tools.ts`):** `get_training_status` (start here: season, phase KPIs, plan week planned vs done, readiness, last run, `formatTrainingState`), `list_runs`, `get_run` (laps + feedback), `get_weekly_volume`, `get_plan_week`, `get_season_plan`, `get_recovery`, `get_coach_reports`. They reuse the app's own readers so Claude sees the dashboard's numbers. The user is ALWAYS the token's subject, never an argument. Output shapes in `lib/mcp/summaries.ts` (pure, tested): Israel dates, Sunday-Saturday weeks, null stays null.
 - **Auth:** the app is its own small OAuth 2.1 server, because claude.ai custom connectors need OAuth (DCR/CIMD) and sign-in should be the existing Google login + `ALLOWED_EMAILS`. Flow: unauthenticated POST → 401 `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/api/mcp"` → `/.well-known/oauth-authorization-server` → `POST /api/mcp/oauth/register` (stateless DCR: the client id is the signed redirect-URI list; only `https://claude.ai|claude.com/api/mcp/auth_callback` and loopback `http://localhost|127.0.0.1:<port>/callback` are accepted) → `GET /api/mcp/oauth/authorize` (NextAuth sign-in if needed, allowlist, consent page; Allow is a LINK because the CSP's `form-action 'self'` would block a form that redirects to claude.ai) → `POST /api/mcp/oauth/token` (PKCE S256, form-encoded).
-- **Tokens (`lib/mcp/tokens.ts`):** `rc1.<payload>.<hmac>` signed with `MCP_AUTH_SECRET`, typed (`client`/`code`/`consent`/`access`) so one can never stand in for another. Access tokens live 1 h and are bound to the resource URL; the account is re-checked against `ALLOWED_EMAILS` on every call. Refresh tokens are opaque, 30 days, stored hashed in `runcoach.mcp_oauth_grants`, single use, rotated on each refresh; presenting a used one revokes its whole family. Codes are single use via the same table (unique hash).
-- **Revoke Claude:** set `revoked_at` on the `refresh` rows (see the migration header) and, to also kill the last hour's access tokens, rotate `MCP_AUTH_SECRET`.
+- **Tokens (`lib/mcp/tokens.ts`):** `rc1.<payload>.<hmac>` signed with `MCP_AUTH_SECRET` if set, else a key derived from `NEXTAUTH_SECRET` (`resolveMcpSecret`, HMAC with a fixed label; production runs this way), typed (`client`/`code`/`consent`/`access`) so one can never stand in for another. Access tokens live 1 h and are bound to the resource URL; the account is re-checked against `ALLOWED_EMAILS` on every call. Refresh tokens are opaque, 30 days, stored hashed in `runcoach.mcp_oauth_grants`, single use, rotated on each refresh; presenting a used one revokes its whole family. Codes are single use via the same table (unique hash).
+- **Revoke Claude:** set `revoked_at` on the `refresh` rows (see the migration header) and, to also kill the last hour's access tokens, set a new `MCP_AUTH_SECRET` (or rotate `NEXTAUTH_SECRET`, which also signs everyone out of the app).
 - **The `resource` must equal the URL entered in Claude exactly.** It is derived from the request origin, or `MCP_PUBLIC_ORIGIN` when set; connect with that host.
 - Tests: `bun test lib/mcp`.
 
@@ -605,8 +605,8 @@ AI_DAILY_CAP_USD=25
 # Cron
 CRON_SECRET=<random-secret-for-vercel-cron>
 
-# Claude connector (MCP). Dedicated signing key, >= 32 chars; rotating it disconnects Claude.
-MCP_AUTH_SECRET=<random-secret>
+# Claude connector (MCP). Optional dedicated signing key, >= 32 chars; unset = derived from NEXTAUTH_SECRET.
+# MCP_AUTH_SECRET=<random-secret>
 # Optional, pins the public origin (custom domain)
 MCP_PUBLIC_ORIGIN=<https://your-domain.com>
 ```

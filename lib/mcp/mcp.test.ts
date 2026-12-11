@@ -6,7 +6,7 @@
 
 import { createHash } from 'crypto';
 import { expect, test } from 'bun:test';
-import { isAllowedRedirectUri, pkceMatches, requireSecret, sign, verify } from './tokens';
+import { isAllowedRedirectUri, pkceMatches, requireSecret, resolveMcpSecret, sign, verify } from './tokens';
 import { handleMessage, intArg, ToolInputError, type Tool } from './protocol';
 import { addDays, paceStr, planWeekView, sundayOf, summarizeRun, weeklyVolume, weeksUntil } from './summaries';
 import type { PlanWeek, Run } from '@/lib/db/types';
@@ -174,4 +174,14 @@ test('plan week view: calendar order with dates, rest days filled, steps summari
   expect(v.days[0].type).toBe('Rest');
   expect(v.days[1]).toMatchObject({ day: 'Monday', type: 'Easy', distance: '8 km' });
   expect((v.days[4] as { steps: string[] }).steps).toEqual(['repeat 6x', 'work 45 s Hard uphill']);
+});
+
+test('signing key: MCP_AUTH_SECRET wins, else derived from NEXTAUTH_SECRET', () => {
+  expect(resolveMcpSecret(SECRET, 'x'.repeat(40))).toBe(SECRET);
+  const derived = resolveMcpSecret(undefined, 'nextauth-secret-value-long-enough');
+  expect(derived).toHaveLength(64);
+  expect(derived).not.toContain('nextauth');
+  expect(resolveMcpSecret(undefined, 'nextauth-secret-value-long-enough')).toBe(derived);
+  expect(resolveMcpSecret(undefined, 'short')).toBeUndefined();
+  expect(resolveMcpSecret(undefined, undefined)).toBeUndefined();
 });

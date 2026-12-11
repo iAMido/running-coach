@@ -3,9 +3,9 @@
  *
  * Format: `rc1.<base64url(JSON payload)>.<base64url(HMAC-SHA256)>`. Every
  * payload carries `typ`, so a client id can never be replayed as an access
- * token, a code as a consent, and so on. The key is MCP_AUTH_SECRET, a
- * DEDICATED secret: not NEXTAUTH_SECRET (signs session JWTs), not CRON_SECRET,
- * not TARS_API_KEY. Rotating it revokes every client, code and access token
+ * token, a code as a consent, and so on. The key is MCP_AUTH_SECRET when set,
+ * else a separate key derived from NEXTAUTH_SECRET (see resolveMcpSecret); the
+ * raw NextAuth key never signs MCP tokens. Rotating it revokes every client, code and access token
  * at once; refresh tokens live in `runcoach.mcp_oauth_grants` and are revoked
  * there.
  */
@@ -30,6 +30,18 @@ function mac(body: string, secret: string): Buffer {
 }
 
 /** Refuses an empty or short secret: a missing env var must never mint tokens. */
+/**
+ * The signing key. MCP_AUTH_SECRET wins when set. Otherwise a key is derived
+ * from NEXTAUTH_SECRET (HMAC with a fixed label), so the connector needs no
+ * new env var and its key is never the NextAuth key itself. Rotating
+ * NEXTAUTH_SECRET then also invalidates every connector token.
+ */
+export function resolveMcpSecret(mcpSecret: string | undefined, nextAuthSecret: string | undefined): string | undefined {
+  if (mcpSecret) return mcpSecret;
+  if (!nextAuthSecret || nextAuthSecret.length < 16) return undefined;
+  return createHmac('sha256', nextAuthSecret).update('runcoach-mcp-signing-key-v1').digest('hex');
+}
+
 export function requireSecret(secret: string | undefined): string {
   if (!secret || secret.length < 32) {
     throw new Error('MCP_AUTH_SECRET is not set (or shorter than 32 characters): the MCP connector is disabled');

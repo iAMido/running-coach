@@ -3,7 +3,7 @@
  */
 
 import { NextResponse } from 'next/server';
-import { requireSecret } from './tokens';
+import { requireSecret, resolveMcpSecret } from './tokens';
 
 /**
  * The public origin. `MCP_PUBLIC_ORIGIN` pins it (a custom domain behind a
@@ -29,7 +29,7 @@ export const NO_STORE = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
 /** The signing key, or null when it is not configured (every endpoint then answers 503). */
 export function mcpSecret(): string | null {
   try {
-    return requireSecret(process.env.MCP_AUTH_SECRET);
+    return requireSecret(resolveMcpSecret(process.env.MCP_AUTH_SECRET, process.env.NEXTAUTH_SECRET));
   } catch (e) {
     console.error(String(e));
     return null;
