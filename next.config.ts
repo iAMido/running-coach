@@ -37,7 +37,10 @@ const securityHeaders = [
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://openrouter.ai https://www.strava.com https://accounts.google.com",
       "frame-src 'self' https://accounts.google.com",
       "frame-ancestors 'self'",
-      "form-action 'self'",
+      // NextAuth's built-in /api/auth/signin page (used by the Claude
+      // connector's sign-in) posts a form that redirects to Google; browsers
+      // apply form-action to that redirect, so Google must be listed here.
+      "form-action 'self' https://accounts.google.com",
       "base-uri 'self'",
       "upgrade-insecure-requests",
     ].join('; ')
