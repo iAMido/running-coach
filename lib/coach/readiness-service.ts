@@ -61,6 +61,7 @@ export async function readinessForUser(
         hrv: latest.row.hrv ?? null,
         hrvPrevious: latest.previousHrv,
         hrvPreviousIsConsecutive: latest.previousHrvIsConsecutive,
+        hrvTwoDaysBefore: latest.hrvTwoDaysBefore,
         restingHr: latest.row.resting_hr ?? null,
         sleepSecs: latest.row.sleep_secs ?? null,
         sleepScore: latest.row.sleep_score ?? null,

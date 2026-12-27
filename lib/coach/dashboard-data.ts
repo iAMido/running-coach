@@ -12,6 +12,7 @@ import { sumVert, vertPerKm } from '@/lib/utils/elevation';
 import { readinessForUser } from '@/lib/coach/readiness-service';
 import { getRecentGarminWellness } from '@/lib/db/garmin-wellness';
 import { planStartDate } from '@/lib/utils/plan-start';
+import { decisionFor, findConflict, withoutUndo, type TodayAdvice } from '@/lib/coach/day-decision';
 import type { TrainingPlan } from '@/lib/db/types';
 import { getHomeVisuals, homePlan } from '@/lib/coach/visual-data';
 
@@ -114,6 +115,8 @@ export async function getDashboardStats(userId: string) {
     thisWeekRuns,
     activePlan: planWithWeekInfo || null,
     readiness: { ...readiness, fatigueScore },
+    /** The readings behind the verdict; getHome uses them for today's advice. */
+    recovery,
 
     /** Planned side of the This Week tile. Null when there is no active plan. */
     plannedWeek,
@@ -157,8 +160,13 @@ export async function getDashboardStats(userId: string) {
 
 /** The whole home screen: the server page and its refresh route both call this. */
 export async function getHome(userId: string) {
-  const [{ activePlan, ...stats }, visuals] = await Promise.all([getDashboardStats(userId), getHomeVisuals(userId)]);
-  return { stats, visuals, plan: homePlan(activePlan as TrainingPlan | null, visuals.today) };
+  const [{ activePlan, recovery, ...stats }, visuals] = await Promise.all([getDashboardStats(userId), getHomeVisuals(userId)]);
+  const plan = activePlan as TrainingPlan | null, { today } = visuals, made = decisionFor(plan, today);
+  const advice: TodayAdvice = {
+    conflict: findConflict(plan, stats.readiness, recovery, today, visuals.weekRuns.some((r) => r.day === today)),
+    decision: made && withoutUndo(made),
+  };
+  return { stats, visuals, plan: homePlan(plan, today), advice };
 }
 export type HomeData = Awaited<ReturnType<typeof getHome>>;
 

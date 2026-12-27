@@ -90,7 +90,8 @@ export async function POST(request: NextRequest) {
     // Build prompts
     const systemPrompt = buildCoachSystemPrompt({ profile });
     const userPrompt = buildPlanAdjustmentPrompt({
-      currentPlan: plan.plan_json,
+      // Day-of decisions reach the prompt through the training state, in words.
+      currentPlan: { ...plan.plan_json, day_decisions: undefined },
       currentWeek,
       weeklyFeedback,
       recentRuns: recentRuns || [],

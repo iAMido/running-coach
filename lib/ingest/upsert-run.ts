@@ -53,6 +53,8 @@ import { computeZonePercentsFromStream, type ZoneBands } from '@/lib/utils/zones
 import { computeDecoupling } from '@/lib/utils/decoupling';
 import { vertPerKm } from '@/lib/utils/elevation';
 import { generateRunReaction, plannedWorkoutForRunDate, tomorrowFor } from '@/lib/ai/run-reaction';
+import { decisionFact } from '@/lib/coach/day-decision';
+import { userDateStr } from '@/lib/utils/user-time';
 import type { AthleteProfile, TrainingPlan } from '@/lib/db/types';
 
 // ------------------------------------------------------------------ types
@@ -421,6 +423,7 @@ async function attachCoachNote(
       plannedWorkout: workout,
       planPhase: phase,
       tomorrow: tomorrowFor(plan, run.date),
+      morningDecision: decisionFact(plan, userDateStr(new Date(run.date))),
     });
     if (note) {
       await supabase.from('runs').update({ coach_notes: note }).eq('id', runId);

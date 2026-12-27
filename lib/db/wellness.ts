@@ -141,6 +141,8 @@ export interface LatestRecoveryReading {
    * apart are not that — a gap the watch left is not a trend.
    */
   previousHrvIsConsecutive: boolean;
+  /** HRV two calendar days before `row.day`, only when the day between was read too: a third morning running. */
+  hrvTwoDaysBefore: number | null;
 }
 
 /** A row counts as a reading only if the watch actually contributed something. */
@@ -169,11 +171,15 @@ export async function getLatestRecoveryReading(
   // Strictly before the chosen row, so it can never be the same reading.
   const previous = rows.slice(index + 1).find((r) => r.hrv != null) ?? null;
 
+  const twoBefore = rows.find((r) => r.hrv != null && daysBetweenDateStr(r.day, row.day) === 2);
+  const consecutive = previous ? daysBetweenDateStr(previous.day, row.day) === 1 : false;
+
   return {
     row,
     ageDays: daysBetweenDateStr(row.day, userDateStr()),
     previousHrv: previous?.hrv ?? null,
-    previousHrvIsConsecutive: previous ? daysBetweenDateStr(previous.day, row.day) === 1 : false,
+    previousHrvIsConsecutive: consecutive,
+    hrvTwoDaysBefore: consecutive ? twoBefore?.hrv ?? null : null,
   };
 }
 

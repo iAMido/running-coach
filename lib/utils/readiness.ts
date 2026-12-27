@@ -51,6 +51,14 @@ export interface ReadinessVerdict {
   reasons: string[];
   /** True when recovery data was present and actually influenced the verdict. */
   usedRecoveryData: boolean;
+  /**
+   * A REST the coach may act on without asking (2026-12-27). Needs this
+   * morning's own reading and more than the two low mornings that make REST:
+   * a third low morning, or a second signal. Measured on the 49 mornings to
+   * 2026-12-27 that had a baseline: two low mornings fired on 7, three on 2,
+   * so two is advice and three is a decision.
+   */
+  mustRest?: boolean;
 }
 
 /** One day of recovery signals. Any field may be null — see the header. */
@@ -82,6 +90,8 @@ export interface RecoverySignals {
    * not one. Undefined means "not established" and is treated as false.
    */
   hrvPreviousIsConsecutive?: boolean;
+  /** HRV the morning before `hrvPrevious`, when all three are consecutive days. */
+  hrvTwoDaysBefore?: number | null;
 }
 
 export interface ReadinessInput {
@@ -132,6 +142,9 @@ function hrvDeviation(hrv: number | null | undefined, baseline: number | null | 
 const QUALITY_TYPES = /tempo|threshold|interval|vo2|speed|race|fartlek/i;
 const REST_TYPES = /rest|off|recovery day/i;
 
+/** The plan itself prescribes rest (rule 1), so a REST verdict disagrees with nothing. */
+export const planSaysRest = (type: string) => REST_TYPES.test(type);
+
 export function computeReadiness(input: ReadinessInput): ReadinessVerdict {
   const reasons: string[] = [];
   const { yesterdayRun, todaysWorkout, recovery } = input;
@@ -181,7 +194,7 @@ export function computeReadiness(input: ReadinessInput): ReadinessVerdict {
    * rule added later. Readings older than today are usable but must say so —
    * yesterday's HRV describes the night before last.
    */
-  const finish = (verdict: ReadinessLevel): ReadinessVerdict => {
+  const finish = (verdict: ReadinessLevel, mustRest = false): ReadinessVerdict => {
     if (recovery && recoveryTooOld) {
       reasons.push(
         `The most recent recovery readings are ${ageDays} days old — too stale to judge today, ` +
@@ -194,8 +207,9 @@ export function computeReadiness(input: ReadinessInput): ReadinessVerdict {
           : `Based on recovery readings from ${ageDays} days ago — nothing newer has synced from the watch.`,
       );
     }
-    return { verdict, reasons, usedRecoveryData };
+    return { verdict, reasons, usedRecoveryData, mustRest: mustRest && ageDays === 0 };
   };
+  const shortSleep = sleepSecs !== null && sleepSecs < MIN_SLEEP_SECS;
 
   // 1. Plan-mandated rest wins.
   if (plannedType && REST_TYPES.test(plannedType)) {
@@ -213,16 +227,22 @@ export function computeReadiness(input: ReadinessInput): ReadinessVerdict {
     recovery?.hrvPreviousIsConsecutive === true &&
     hrvDev > HRV_SUPPRESSED_SD && hrvDevPrev > HRV_SUPPRESSED_SD
   ) {
-    reasons.push(`HRV has been more than ${HRV_SUPPRESSED_SD} SD below your baseline two days running — that is a recovery trend, not one bad night.`);
+    const third = hrvDeviation(recovery.hrvTwoDaysBefore, recovery.hrvBaseline, recovery.hrvSd);
+    const threeDays = third !== null && third > HRV_SUPPRESSED_SD;
+    reasons.push(`HRV has been more than ${HRV_SUPPRESSED_SD} SD below your baseline ${threeDays ? 'three' : 'two'} days running — that is a recovery trend, not one bad night.`);
+    if (shortSleep) reasons.push(`You also slept only ${((sleepSecs as number) / 3600).toFixed(1)}h.`);
+    if (rhrElevatedBy !== null) reasons.push(`Resting HR is also ${Math.round(rhrElevatedBy)} bpm above baseline.`);
     reasons.push('Take the day off; the adaptation happens while you rest.');
-    return finish('REST');
+    return finish('REST', threeDays || shortSleep || rhrElevatedBy !== null);
   }
 
   // 3. Deep fatigue. Skipped entirely when there is no score.
   if (hasFatigue && (fatigueScore as number) >= 7.5) {
     reasons.push(`Fatigue ${(fatigueScore as number).toFixed(1)}/10 — body is asking for a day off.`);
     if (rhrElevatedBy !== null) reasons.push(`Resting HR is ${Math.round(rhrElevatedBy)} bpm above baseline, which fed into that.`);
-    return finish('REST');
+    // Judged on his own feedback score, without the resting-HR nudge, plus a reading from the watch.
+    const lowHrv = hrvDev !== null && hrvDev > HRV_SUPPRESSED_SD;
+    return finish('REST', (input.fatigueScore as number) >= 7.5 && (lowHrv || shortSleep));
   }
 
   // 4. Short sleep caps the day regardless of how fresh the load looks.

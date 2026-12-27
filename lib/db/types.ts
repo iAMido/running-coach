@@ -155,6 +155,10 @@ export interface PlanData {
     summary?: string;
     from_week?: number;
   }>;
+  /** What the athlete chose on days the recovery check disagreed with the plan (lib/coach/day-decision.ts). */
+  day_decisions?: import('@/lib/coach/day-decision').DayDecision[];
+  /** The day (YYYY-MM-DD) on which he took back a rest the coach had decided: the coach does not decide it again. */
+  rest_overruled?: string;
 }
 
 export interface PlanWeek {

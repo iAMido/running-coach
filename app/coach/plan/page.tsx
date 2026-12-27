@@ -279,7 +279,7 @@ export default function TrainingPlanPage() {
               {activePlan.plan_json?.raw_response && !activePlan.plan_json.weeks ? (
                 <pre className="rc-card whitespace-pre-wrap text-[14px] p-5 overflow-auto max-h-96">{activePlan.plan_json.raw_response}</pre>
               ) : (
-                <PlanCalendar plan={activePlan} start={planStartDate(activePlan).slice(0, 10)} raceDate={season?.race_date ?? null} raceName={season?.goal_name ?? null} onWeek={setViewingWeek} />
+                <PlanCalendar plan={activePlan} start={planStartDate(activePlan).slice(0, 10)} raceDate={season?.race_date ?? null} raceName={season?.goal_name ?? null} onWeek={setViewingWeek} onPlanChanged={fetchPlan} />
               )}
 
               {/* Send this week to the watch. Hides itself when intervals.icu

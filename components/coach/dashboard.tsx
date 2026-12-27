@@ -11,6 +11,7 @@ import { addDays, effortProfile, fmtDate, fmtDay, fmtDayLong, isSession, KIND, p
 import { MiniBars, SessionShape, Sparkline, ZoneBar } from '@/components/coach/charts';
 import { SeasonHero } from '@/components/coach/season-hero';
 import { DaySheet, type DayView } from '@/components/coach/session-detail';
+import { ChangeChoice, choiceText, CoachDecisionSheet, QuickAnswers, TodayDecisionSheet, useAskOnce, useCoachDecides } from '@/components/coach/today-decision';
 import { Section } from '@/components/coach/ui';
 
 const muted = { color: 'var(--rc-ink-3)' };
@@ -93,6 +94,11 @@ function Home({ data, refresh }: { data: HomeData; refresh: () => Promise<void> 
   const { visuals: v, plan } = data;
   const { data: session } = useSession();
   const [open, setOpen] = useState<DayView | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  const decide = () => { setOpen(null); setDeciding(true); };
+  const { conflict, decision } = data.advice, coachSays = decision?.by === 'coach' && !v.weekRuns.some((r) => r.day === v.today);
+  useCoachDecides(conflict, refresh);
+  useAskOnce(coachSays ? `${decision.day}-coach` : conflict && !conflict.mustRest ? conflict.day : null, decide);
   const name = session?.user?.name?.split(' ')[0];
   const planOf = (day: string) => plan?.days.find((d) => d.day === day) ?? null;
   const viewOf = (day: string): DayView => ({ day, plan: planOf(day), runs: v.weekRuns.filter((r) => r.day === day), events: [] });
@@ -114,7 +120,7 @@ function Home({ data, refresh }: { data: HomeData; refresh: () => Promise<void> 
           </div>
         )}
       >
-        <Today data={data} ran={ran} onOpen={() => setOpen(viewOf(v.today))} />
+        <Today data={data} ran={ran} onOpen={() => setOpen(viewOf(v.today))} onDecide={decide} refresh={refresh} />
       </SeasonHero>
 
       <Section title="This week" aside={!plan || plan.ended || plan.startsOn ? undefined : `Week ${plan.week} of ${plan.weeks}${plan.phase ? `, ${plan.phase}` : ''}`}>
@@ -158,47 +164,61 @@ function Home({ data, refresh }: { data: HomeData; refresh: () => Promise<void> 
           </div>
         )}
       </Section>
-      <DaySheet view={open} today={v.today} onClose={() => setOpen(null)} />
+      <DaySheet view={open} today={v.today} onClose={() => setOpen(null)} advice={data.advice} onDecide={decide} />
+      <TodayDecisionSheet conflict={data.advice.conflict} open={deciding} onClose={() => setDeciding(false)} onChanged={refresh} />
+      <CoachDecisionSheet decision={decision} open={deciding} onClose={() => setDeciding(false)} onChanged={refresh} />
     </div>
   );
 }
 
-function Today({ data: { stats, visuals: v, plan }, ran, onOpen }: { data: HomeData; ran: RunLite[]; onOpen: () => void }) {
+function Today({ data: { stats, visuals: v, plan, advice: { conflict, decision } }, ran, onOpen, onDecide, refresh }: {
+  data: HomeData; ran: RunLite[]; onOpen: () => void; onDecide: () => void; refresh: () => Promise<void>;
+}) {
   const today = plan?.days.find((d) => d.day === v.today)?.workout;
   const go = isSession(today);
   const next = plan?.next;
   const nextText = next && `Next: ${next.workout.type}, ${fmtDay(next.day)}`;
+  // One message, in this order: what the plan is, what is recommended, why, then his choice.
+  // A hard stop from the coach is already done: what the plan was, no run today, why.
+  const hardStop = decision?.by === 'coach' && !ran.length;
   const [title, line] =
-    !plan ? ['No plan yet', 'Tell the coach your race and your week, and it writes the training.']
+    conflict ? [VERDICT[conflict.verdict].label, null]
+    : hardStop ? ['No run today', nextText || null]
+    : !plan ? ['No plan yet', 'Tell the coach your race and your week, and it writes the training.']
     : plan.startsOn ? ['Your plan is ready', `It starts ${fmtDayLong(plan.startsOn)}.`]
     : plan.ended ? ['Plan finished', 'Build the next block to keep going.']
     : go ? [today.type, [today.distance, today.duration, typeof today.elevation_gain_m === 'number' && today.elevation_gain_m > 0 ? `${today.elevation_gain_m} m climb` : null, today.target_hr].filter(Boolean).join(', ')]
     : ['Rest day', nextText || 'Sleep, walk, stretch.'];
-  const verdict = stats.readiness && VERDICT[stats.readiness.verdict];
+  const verdict = stats.readiness && VERDICT[decision?.verdict ?? stats.readiness.verdict];
   const done = ran.reduce((s, r) => s + r.km, 0);
   const button = 'inline-flex items-center justify-center min-h-12 px-5 rounded-full text-[16px] font-semibold';
   return (
     <>
       <div className="md:flex md:items-end md:justify-between md:gap-10">
         <div className="min-w-0">
+          {(conflict || hardStop) && (
+            <p className="text-[17px] mb-3" style={onDark}>{conflict ? 'The plan today is' : 'The plan was'} <strong className="font-semibold text-white">{(conflict ?? decision)!.planned}</strong>.{conflict ? ' It is recommended:' : ''}</p>
+          )}
           <h1 className="rc-display text-[42px] md:text-[56px] text-balance">{title}</h1>
-          <p className="mt-2 text-[17px] rc-mono" style={onDark}>{line}</p>
-          {go && today.strength && <p className="mt-1.5 flex items-center gap-2 text-[16px]" style={onDark}><Dumbbell className="w-4 h-4" aria-hidden />{today.strength.name}{today.strength.duration_minutes ? `, ${today.strength.duration_minutes} min` : ''}</p>}
+          {line && <p className="mt-2 text-[17px] rc-mono" style={onDark}>{line}</p>}
+          {go && !conflict && today.strength && <p className="mt-1.5 flex items-center gap-2 text-[16px]" style={onDark}><Dumbbell className="w-4 h-4" aria-hidden />{today.strength.name}{today.strength.duration_minutes ? `, ${today.strength.duration_minutes} min` : ''}</p>}
         </div>
-        {go && effortProfile(today).length > 1 && <div className="mt-5 md:mt-0 md:w-[42%] md:shrink-0"><SessionShape workout={today} dark height={64} /></div>}
+        {go && !conflict && effortProfile(today).length > 1 && <div className="mt-5 md:mt-0 md:w-[42%] md:shrink-0"><SessionShape workout={today} dark height={64} /></div>}
       </div>
       {ran.length > 0 && <p className="mt-4 flex items-center gap-2 text-[16px] font-medium"><Check className="w-5 h-5" style={{ color: '#7FE0BD' }} aria-hidden />Done today: {done.toFixed(1)} km</p>}
       {verdict && !ran.length && (
         <div className="mt-5 pt-4 flex gap-3" style={{ borderTop: '1px solid rgba(255,255,255,0.16)' }}>
           <verdict.icon className="w-5 h-5 mt-0.5 shrink-0" style={{ color: verdict.color }} aria-hidden />
-          <p className="text-[16px]"><strong className="font-semibold" style={{ color: verdict.color }}>{verdict.label}.</strong> <span style={onDark}>{stats.readiness!.reasons[0]}</span></p>
+          <p className="text-[16px]">{decision ? <span>{hardStop ? 'Your coach decided this one. ' : `${choiceText(decision)} `}</span> : !conflict && <strong className="font-semibold" style={{ color: verdict.color }}>{verdict.label}. </strong>}<span style={onDark}>{(decision ?? conflict ?? stats.readiness!).reasons[0]}</span></p>
         </div>
       )}
+      {conflict && <div className="mt-5"><QuickAnswers conflict={conflict} onChanged={refresh} onMore={onDecide} /></div>}
       <div className="flex flex-wrap gap-2.5 mt-5">
         {!plan || plan.ended ? <Link href="/coach/plan" className={button} style={{ background: 'var(--rc-orange)', color: '#fff' }}>Build a plan</Link>
           : ran.length ? <Link href="/coach/log" className={button} style={{ background: '#fff', color: 'var(--rc-ink)' }}>Add how it felt</Link>
-          : go && <button type="button" onClick={onOpen} className={button} style={{ background: '#fff', color: 'var(--rc-ink)' }}>See the session</button>}
-        <Link href="/coach/ask" className={button} style={{ border: '1px solid rgba(255,255,255,0.4)' }}>Ask coach</Link>
+          : go && !conflict && <button type="button" onClick={onOpen} className={button} style={{ background: '#fff', color: 'var(--rc-ink)' }}>See the session</button>}
+        {!conflict && <Link href="/coach/ask" className={button} style={{ border: '1px solid rgba(255,255,255,0.4)' }}>Ask coach</Link>}
+        {decision && !ran.length && <ChangeChoice day={v.today} label={decision.by === 'coach' ? 'I want to change this' : undefined} onChanged={refresh} className="min-h-12 px-3 text-[15px] font-medium underline underline-offset-4" />}
       </div>
     </>
   );

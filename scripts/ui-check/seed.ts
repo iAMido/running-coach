@@ -29,7 +29,7 @@ const PHASES = [
   { name: 'Taper', weeks: 2, km: [16, 24], vert: [250, 450], goal: 'Arrive fresh.' },
 ];
 
-export function seed(scenario: 'full' | 'empty' = 'full'): Db {
+export function seed(scenario: 'full' | 'empty' | 'tired' | 'exhausted' = 'full'): Db {
   const db: Db = {
     runs: [], laps: [], run_feedback: [], training_plans: [], macro_plans: [], season_events: [], athlete_profile: [],
     daily_wellness: [], garmin_daily_wellness: [], weekly_summaries: [], coach_reports: [], plan_proposals: [],
@@ -130,6 +130,18 @@ export function seed(scenario: 'full' | 'empty' = 'full'): Db {
     const deep = Math.round(sleep * (0.14 + r() * 0.08)), rem = Math.round(sleep * (0.18 + r() * 0.08));
     const peak = Math.round(68 + r() * 30);
     db.garmin_daily_wellness.push({ id: `g-${i}`, user_id: DEMO_USER, day: d, body_battery_max: peak, body_battery_min: Math.round(10 + r() * 20), stress_avg: Math.round(24 + r() * 16), sleep_secs: sleep, sleep_score: Math.round(60 + r() * 32), sleep_deep_secs: deep, sleep_rem_secs: rem, sleep_light_secs: sleep - deep - rem, sleep_awake_secs: Math.round(r() * 2400), sleep_need_mins: 470, hrv_last_night: Math.round(hrv), hrv_weekly_avg: 55, hrv_baseline_low: 48, hrv_baseline_high: 64, hrv_status: 'BALANCED', resting_hr: rhr, sleep_start: stamp(add(d, -1), 21), sleep_end: stamp(d, 4) });
+  }
+
+  // Two low HRV mornings, no run yet, and a hill session planned today: the recovery check disagrees with the plan.
+  // A third low morning makes it a clear need, which the coach decides.
+  if (scenario === 'tired' || scenario === 'exhausted') {
+    Object.assign(db.daily_wellness.at(-3)!, { hrv: scenario === 'tired' ? 60 : 34 });
+    db.runs = db.runs.filter((x) => !String(x.date).startsWith(today));
+    for (const w of db.daily_wellness.slice(-2)) Object.assign(w, { hrv: 34, resting_hr: 56, sleep_secs: 21000, sleep_score: 64 });
+    const planned = weeks[4].workouts as Record<string, unknown>;
+    const name = new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    planned[name] = { ...weeks[4].workouts.Monday };
+    if (name !== 'Monday') planned.Monday = { type: 'Rest' };
   }
 
   db.season_events.push(
