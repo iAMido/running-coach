@@ -7,7 +7,8 @@
 // Bumped 2026-09-04: the precache list pointed at .png icons that do not
 // exist (the files are .svg), which broke the ENTIRE precache — see the
 // install handler. Existing clients must re-install the cache.
-const CACHE_NAME = 'running-coach-v3-precache-fix';
+// Bumped 2026-12-27: new interface and app icon (icons are served cache-first).
+const CACHE_NAME = 'running-coach-v4-summit';
 const OFFLINE_URL = '/offline';
 
 // Assets to cache on install

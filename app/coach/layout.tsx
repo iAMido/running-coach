@@ -1,4 +1,4 @@
-import type { Viewport } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
 import { barlow, barlowCondensed } from './fonts';
@@ -7,6 +7,10 @@ import { MobileNav } from '@/components/coach/bottom-nav';
 import { CoachSession } from '@/components/coach/coach-session';
 import { PWAProvider } from '@/components/pwa/pwa-provider';
 
+/** The coach pages carry the app's own tab icon; the portfolio keeps its favicon. */
+export const metadata: Metadata = {
+  icons: { icon: { url: '/icons/icon-192x192.svg', type: 'image/svg+xml' }, apple: { url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' } },
+};
 export const viewport: Viewport = { themeColor: '#ECEFF1' };
 
 const theme = `runcoach-theme ${barlow.variable} ${barlowCondensed.variable}`;
