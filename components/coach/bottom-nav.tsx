@@ -49,12 +49,21 @@ export function MobileNav() {
 }
 
 /** Three stripes: the Israel Trail blaze. */
+/** The app mark: the season's ridge with "you are here" on top. Same drawing as public/icons (scripts/make-icons.ts). */
+function SummitMark() {
+  return (
+    <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden>
+      <rect width="64" height="64" rx="15" fill="var(--rc-ink)" />
+      <path d="M8 48L25 24L34 35L42 20L56 48Z" fill="#fff" />
+      <circle cx="42" cy="18" r="6.5" fill="var(--rc-orange)" stroke="var(--rc-ink)" strokeWidth="3" />
+    </svg>
+  );
+}
+
 export function Brand() {
   return (
     <span className="inline-flex items-center gap-2.5">
-      <span aria-hidden className="grid grid-rows-3 w-[22px] h-[26px] rounded-[4px] overflow-hidden -rotate-6" style={{ boxShadow: '0 0 0 1px var(--rc-line-2)' }}>
-        <span style={{ background: '#fff' }} /><span style={{ background: 'var(--rc-blue)' }} /><span style={{ background: 'var(--rc-orange)' }} />
-      </span>
+      <SummitMark />
       <span className="rc-display text-[23px]">RunCoach</span>
     </span>
   );
