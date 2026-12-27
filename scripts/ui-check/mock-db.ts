@@ -7,7 +7,7 @@
  */
 import { DEMO_USER, seed, type Row } from './seed';
 
-const db = seed(process.env.DEMO_SCENARIO === 'empty' ? 'empty' : 'full');
+const db = seed((process.env.DEMO_SCENARIO ?? 'full') as Parameters<typeof seed>[0]);
 const RESERVED = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns', 'or']);
 const cmp = (a: unknown, b: string) => (typeof a === 'number' ? a - Number(b) : String(a) < b ? -1 : String(a) > b ? 1 : 0);
 

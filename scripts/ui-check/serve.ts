@@ -2,6 +2,8 @@
  * bun run ui:demo          — dev server on invented data (http://localhost:3210)
  * bun run ui:demo --prod   — the last production build, for speed numbers
  * DEMO_SCENARIO=empty      — a brand-new account
+ * DEMO_SCENARIO=tired      — the recovery check disagrees with today's session
+ * DEMO_SCENARIO=exhausted  — it disagrees so clearly that the coach skips the session
  */
 import { APP_PORT, demoEnv } from './env';
 

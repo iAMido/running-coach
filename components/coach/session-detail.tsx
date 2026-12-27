@@ -7,6 +7,8 @@ import { SessionShape, ZoneBar } from '@/components/coach/charts';
 import { BottomSheet } from '@/components/coach/ui';
 import { climbCategory, vertPerKm } from '@/lib/utils/elevation';
 import { fmtDayLong, KIND, sessionKind, type PlanDay, type RunLite } from '@/lib/coach/visual-model';
+import { AdviceBanner } from '@/components/coach/today-decision';
+import type { TodayAdvice } from '@/lib/coach/day-decision';
 import type { SeasonEvent } from '@/lib/coach/season-events';
 import type { Workout } from '@/lib/db/types';
 
@@ -88,7 +90,11 @@ export function RunFacts({ run }: { run: RunLite }) {
 export interface DayView { day: string; plan: PlanDay | null; runs: RunLite[]; events: SeasonEvent[] }
 
 /** Everything about one day: the race, what was planned, what was run. */
-export function DaySheet({ view, today, onClose }: { view: DayView | null; today: string; onClose: () => void }) {
+export function DaySheet({ view, today, onClose, advice, onDecide }: {
+  view: DayView | null; today: string; onClose: () => void;
+  /** Today's recovery advice; shown only when the sheet is on today. */
+  advice?: TodayAdvice | null; onDecide?: () => void;
+}) {
   const w = view?.plan?.workout;
   const kind = w ? sessionKind(w.type) : null;
   const title = view?.events[0]?.name || w?.type || view?.runs[0]?.name || view?.runs[0]?.type || 'Nothing planned';
@@ -97,6 +103,7 @@ export function DaySheet({ view, today, onClose }: { view: DayView | null; today
     <BottomSheet open={!!view} onClose={onClose} title={title} sub={view && `${fmtDayLong(view.day)}${view.day === today ? ', today' : ''}${view.plan ? `, plan week ${view.plan.week}` : ''}`}>
       {view && (
         <>
+          {view.day === today && !view.runs.length && <AdviceBanner advice={advice ?? null} onDecide={() => onDecide?.()} />}
           {view.events.map((e) => (
             <div key={e.id} className="mb-5 p-4 rounded-[14px]" style={{ background: 'var(--rc-orange-soft)' }}>
               <p className="flex items-center gap-2 font-semibold"><Flag className="w-4 h-4" aria-hidden />{e.name || 'Training race'}, priority {e.priority}</p>

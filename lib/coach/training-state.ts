@@ -32,6 +32,7 @@ import { getRecentWellness } from '@/lib/db/wellness';
 import { getGarminFeedStatus } from '@/lib/db/garmin-wellness';
 import { garminFeedGaps } from '@/lib/garmin/feed';
 import { readinessForUser, type ReadinessForUser } from '@/lib/coach/readiness-service';
+import { findConflict, formatDayDecisions } from '@/lib/coach/day-decision';
 import { buildEfficiencySummary, type EfRun, type EfficiencySummary } from '@/lib/utils/efficiency';
 import { medianOf, percentileOf } from '@/lib/utils/decoupling';
 import { dateInUserTz, userDateStr, userDateStrDaysAgo } from '@/lib/utils/user-time';
@@ -133,6 +134,8 @@ export interface TrainingState {
   climb: ClimbBaseline;
   activePlan: TrainingPlan | null;
   injuryHistory: string | null;
+  /** Rendered: what the athlete chose when the recovery check disagreed with the plan, and today's open question. */
+  dayDecisions?: string;
   /**
    * Signals that could not be measured, in plain language.
    *
@@ -356,6 +359,12 @@ export async function buildTrainingState(
   // battery mentioned" can never be read as "body battery is fine".
   gaps.push(...garminFeedGaps(await getGarminFeedStatus(userId).catch(() => null)));
 
+  // Every coach surface reads this state, so this is where the coach learns
+  // what the athlete decided this morning, or that he has not decided yet.
+  const today = userDateStr();
+  const ranToday = runs.some((r) => userDateStr(new Date(r.date)) === today);
+  const dayDecisions = formatDayDecisions(plan, findConflict(plan, readiness?.readiness, readiness?.recovery, today, ranToday), today);
+
   return {
     generatedAt: new Date().toISOString(),
     windowDays,
@@ -370,6 +379,7 @@ export async function buildTrainingState(
     climb,
     activePlan: plan,
     injuryHistory: profile?.injury_history ?? null,
+    dayDecisions,
     gaps,
   };
 }
@@ -444,6 +454,8 @@ export function formatTrainingState(s: TrainingState): string {
   }
 
   if (s.injuryHistory) lines.push(`- Injury history: ${s.injuryHistory}`);
+
+  if (s.dayDecisions) lines.push('', s.dayDecisions);
 
   if (s.gaps.length > 0) {
     lines.push('', '**WHAT COULD NOT BE MEASURED** — treat these as unknown, never as "fine":');

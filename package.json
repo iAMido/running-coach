@@ -29,6 +29,7 @@
     "test": "bun test",
     "ui:demo": "bun scripts/ui-check/serve.ts",
     "ui:check": "tsx scripts/ui-check/shoot.ts",
+    "ui:decide": "tsx scripts/ui-check/decide.ts",
     "ui:speed": "tsx scripts/ui-check/speed.ts"
   },
   "dependencies": {

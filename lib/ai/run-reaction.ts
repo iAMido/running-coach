@@ -111,6 +111,8 @@ export interface RunReactionInput {
   planPhase?: string | null;
   /** Tomorrow, from `tomorrowFor`. Absent = unknown. */
   tomorrow?: { covered: boolean; workout: Workout | null; dayName: string } | null;
+  /** What the athlete chose when that morning's recovery check disagreed with the plan (`decisionFact`). */
+  morningDecision?: string | null;
   /** Whose AI budget the note is charged to (lib/ai/spend.ts). */
   spendUserId?: string;
 }
@@ -126,6 +128,8 @@ export interface RunFacts {
    * target got "too conservative, you needed sharper Z4 work".
    */
   verdict: 'on_target' | 'above' | 'below' | 'unknown';
+  /** That morning's recovery check advised holding back. */
+  cautioned?: boolean;
 }
 
 /** Every fact the note may state, resolved in code. Pure. */
@@ -178,6 +182,7 @@ export function buildRunFacts(input: RunReactionInput): RunFacts {
   } else {
     lines.push(`- Planned today: ${p ? 'a rest day' : 'nothing on the plan (or no active plan)'}`);
   }
+  if (input.morningDecision) lines.push(`- ${input.morningDecision} Respect that choice: no scolding, and never ask for more intensity.`);
   if (input.planPhase) lines.push(`- Plan phase: ${input.planPhase}`);
 
   let tomorrow: RunFacts['tomorrow'] = 'unknown';
@@ -201,7 +206,7 @@ export function buildRunFacts(input: RunReactionInput): RunFacts {
           : '- VERDICT: no target to judge against — do not say the effort was too hard or too easy.',
   );
 
-  return { text: lines.join('\n'), allowedZones: allowed, tomorrow, verdict };
+  return { text: lines.join('\n'), allowedZones: allowed, tomorrow, verdict, cautioned: !!input.morningDecision };
 }
 
 /** "Go harder" language. */
@@ -231,6 +236,9 @@ export function checkNote(note: string, facts: RunFacts): string[] {
   const aboutToday = sentences.filter((s) => !/\btomorrow/i.test(s)).join(' ');
   if ((facts.verdict === 'on_target' || facts.verdict === 'above') && PUSH.test(aboutToday)) {
     problems.push(`it asks for more intensity, but today's effort was ${facts.verdict === 'above' ? 'above' : 'on'} the plan's target`);
+  }
+  if (facts.cautioned && facts.verdict === 'below' && PUSH.test(aboutToday)) {
+    problems.push('it asks for more intensity, but that morning\'s recovery check advised holding back');
   }
   if ((facts.verdict === 'on_target' || facts.verdict === 'below') && EASE.test(aboutToday)) {
     problems.push(`it says the effort was too hard, but it was ${facts.verdict === 'below' ? 'below' : 'on'} the plan's target`);

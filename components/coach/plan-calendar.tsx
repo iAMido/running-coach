@@ -7,6 +7,8 @@ import type { CalendarData } from '@/lib/coach/visual-data';
 import type { TrainingPlan } from '@/lib/db/types';
 import { SessionShape } from '@/components/coach/charts';
 import { DaySheet, KindTag, type DayView } from '@/components/coach/session-detail';
+import { TodayDecisionSheet, useCoachDecides } from '@/components/coach/today-decision';
+import type { TodayAdvice } from '@/lib/coach/day-decision';
 import { Segmented } from '@/components/coach/ui';
 import {
   addDays, DAY_NAMES, effortProfile, fmtDate, fmtDay, fmtMonth, isSession, KIND, plannedKm, plannedMinutes, planDays, sessionKind, sundayOf, weekday, type SessionKind,
@@ -16,18 +18,25 @@ type View = 'month' | 'week';
 const muted = { color: 'var(--rc-ink-3)' };
 const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
 
-export function PlanCalendar({ plan, start, raceDate, raceName, onWeek }: {
+export function PlanCalendar({ plan, start, raceDate, raceName, onWeek, onPlanChanged }: {
   plan: TrainingPlan; start: string; raceDate: string | null; raceName: string | null;
   /** The plan week in view, so the panels below follow the calendar. */
   onWeek: (week: number) => void;
+  /** The athlete answered today's recovery advice, which can change the plan. */
+  onPlanChanged: () => Promise<unknown> | void;
 }) {
   const [data, setData] = useState<CalendarData | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>('month');
   const [anchor, setAnchor] = useState<string | null>(null);
   const [open, setOpen] = useState<DayView | null>(null);
+  const [advice, setAdvice] = useState<TodayAdvice | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  useCoachDecides(advice?.conflict ?? null, onPlanChanged);
   useEffect(() => {
     fetch('/api/coach/calendar').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then(setData).catch(() => setFailed(true));
+    // Extra to the calendar: without it today's session simply shows no advice.
+    fetch('/api/coach/today').then((r) => (r.ok ? r.json() : null)).then(setAdvice).catch(() => {});
   }, [plan]);
 
   const planned = useMemo(() => planDays(start, plan.plan_json?.weeks), [plan, start]);
@@ -120,7 +129,8 @@ export function PlanCalendar({ plan, start, raceDate, raceName, onWeek }: {
           <li className="inline-flex items-center gap-1.5"><span aria-hidden className="w-3 h-3 rounded-[3px]" style={{ border: '1.5px dashed var(--rc-ink-4)' }} />No run recorded</li>
         </ul>
       )}
-      <DaySheet view={open} today={today} onClose={() => setOpen(null)} />
+      <DaySheet view={open} today={today} onClose={() => setOpen(null)} advice={advice} onDecide={() => { setOpen(null); setDeciding(true); }} />
+      <TodayDecisionSheet conflict={advice?.conflict ?? null} open={deciding} onClose={() => setDeciding(false)} onChanged={onPlanChanged} />
     </div>
   );
 }

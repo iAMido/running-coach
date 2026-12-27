@@ -19,6 +19,8 @@ import {
 import { TOKEN_BUDGETS_PER_QUERY } from '@/lib/rag/types';
 import { MODEL_FOR } from '@/lib/ai/model-registry';
 import { getLatestRecoveryReading } from '@/lib/db/wellness';
+import { coachSkipsToday, hasSessionToday, letCoachDecide } from '@/lib/coach/today-advice';
+import { readSkip, SKIP_TODAY_RULES, stripSkip } from '@/lib/coach/chat-skip';
 import { getGarminFeedStatus } from '@/lib/db/garmin-wellness';
 import { garminFeedProblem } from '@/lib/garmin/feed';
 import { mergeAdjustedWeek, weekChanged } from '@/lib/coach/plan-merge';
@@ -174,7 +176,7 @@ export async function POST(request: NextRequest) {
     // session (create if new), the active plan (used by plan-mod, preflight,
     // AND buildContext — previously fetched 3x per request), and the RAG
     // context itself.
-    const [chatSessionId, activePlan] = await Promise.all([
+    const [chatSessionId, storedPlan] = await Promise.all([
       (async (): Promise<string | null> => {
         if (incomingSessionId) {
           // The id comes from the browser: it must be one of this athlete's
@@ -198,6 +200,12 @@ export async function POST(request: NextRequest) {
       })(),
       getActivePlan(userId),
     ]);
+
+    // A clear need to rest is the coach's decision: made before the answer is
+    // written, so the coach explains it instead of asking.
+    const activePlan = await letCoachDecide(userId, storedPlan);
+    if (activePlan !== storedPlan) after(() => autoSyncPlanToWatch(userId, 'coach_rest').then(() => undefined));
+    const maySkip = !isPlanModification && hasSessionToday(activePlan);
 
     // The supervisor's two feed-freshness lookups need nothing from the context,
     // so they run while it builds instead of one after another afterwards.
@@ -237,12 +245,12 @@ export async function POST(request: NextRequest) {
     if (isPlanModification && activePlan) {
       systemPrompt = buildPlanModificationPrompt(
         buildCoachDynamicBlock(context),
-        activePlan.plan_json,
+        { ...activePlan.plan_json, day_decisions: undefined }, // in the training state, in words
         currentWeek,
         query
       );
     } else {
-      systemPrompt = buildCoachDynamicBlock(context);
+      systemPrompt = buildCoachDynamicBlock(context) + (maySkip ? SKIP_TODAY_RULES : '');
     }
 
     // Pre-flight supervisor gate. Reads the assembled context, flags silent
@@ -378,9 +386,24 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // The coach decided today's session is off. Said to him only if it was saved.
+    const skip = maySkip ? readSkip(response.content) : null;
+    if (skip) {
+      const saved = await coachSkipsToday(userId, skip).catch((err) => { console.error('coach skip failed:', err); return null; });
+      if (saved) {
+        planUpdated = true;
+        adjustmentSummary = `Skipped today: ${skip}`;
+        after(() => autoSyncPlanToWatch(userId, 'coach_rest').then(() => undefined));
+      }
+    }
+
     // Never show the raw <plan_changes> block, whether or not anything was written.
-    let displayContent = response.content.replace(/<plan_changes>[\s\S]*?<\/plan_changes>/, '').trim();
-    if (planUpdated) {
+    let displayContent = stripSkip(response.content.replace(/<plan_changes>[\s\S]*?<\/plan_changes>/, '')).trim();
+    if (skip) {
+      displayContent += planUpdated
+        ? '\n\n**I took today\'s session off your plan.** You can change this on the home screen.'
+        : '\n\nI could not update the plan just now. Rest today all the same.';
+    } else if (planUpdated) {
       // Add confirmation to the response
       displayContent += `\n\n✅ **Your training plan has been updated!** The changes are now reflected in your Plan page.`;
     }

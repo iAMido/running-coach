@@ -303,6 +303,14 @@ The strength extractor handles four encodings in precedence order (`strength_exe
 
 **Readiness verdict:** `/api/coach/stats` returns `readiness: { verdict: GO|EASY|REST, reasons, fatigueScore }` computed by `lib/utils/readiness.ts` (pure function — fatigue score + yesterday's zone distribution + today's planned workout). Dashboard hero renders it as a colored badge. No LLM involved; the chat coach reads the same signals so app and coach stay consistent.
 
+**When the check disagrees with today's session (2026-12-27) — `lib/coach/day-decision.ts` (pure, tested), `today-advice.ts`, `/api/coach/today`, `components/coach/today-decision.tsx`.** The home screen used to show "Recovery Run" and "Rest today" together, and the coach never knew what he did. Now the blue area reads: the plan is X → it is recommended → why → his choice.
+- **A maybe is his choice; a clear need is the coach's decision (athlete's rule).** Maybe: rest / run as planned / easy (hills and quality only) / move to a free day this week. Hard stop: the coach takes the session off, says why, and he can take it back (`rest_overruled`: not decided again that day). Never on a race.
+- **Hard stop = `mustRest` in `readiness.ts`:** this morning's own reading AND (HRV >1 SD low three mornings running, OR two mornings plus sleep <5 h or resting HR ≥5 over, OR feedback fatigue ≥7.5 plus low HRV or short sleep). Measured on the 49 mornings to 2026-12-27 with a baseline: two low mornings fired on 7, three on 2, two plus a second signal on 0. Re-measure before loosening it.
+- **It is applied when he opens the home screen or plan calendar, or writes to Ask Coach** — readings only arrive on sync-on-open, so nothing runs unattended in the morning. The server re-checks; the browser never supplies the verdict.
+- **In the chat** the coach can call off today for what the watch cannot see (fever, injury, sharp pain) with a `<skip_today>reason</skip_today>` tag (`chat-skip.ts`). It can only skip today; plan-edit messages keep using `<plan_changes>`.
+- Decision and plan change are ONE write to `plan_json` (`day_decisions`, no table), then the watch is re-pushed. `formatDayDecisions` sits in the training state, so chat, weekly review, Saturday proposal, plan adjust and the MCP connector all read it; the run note gets `decisionFact`.
+- Check it: `DEMO_SCENARIO=tired` or `exhausted` `bun run ui:demo`, then `bun run ui:decide`.
+
 **Stats aggregates:** lifetime totals come from the `runcoach.run_totals(p_user_id)` RPC (count + sum in one call) — do not reintroduce the select-all-rows-and-reduce pattern.
 
 **⚠️ HR zones: only 116 runs have them, and that is correct — do NOT "restore" the rest (2026-08-06).**
